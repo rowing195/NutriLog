@@ -588,7 +588,7 @@ a.stamp:hover { background: var(--ink2); }
 .legend .num { font-size: 22px; margin-right: 10px; }
 .chapter .small-note { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 
-/* ---------- 深夜：沒有帳號 ---------- */
+/* ---------- 深夜：不需帳號 ---------- */
 
 .privacy { padding: 26svh 0 18svh; }
 
@@ -666,6 +666,9 @@ a.stamp:hover { background: var(--ink2); }
 
 .paper { padding: 22svh 0 16svh; }
 .paper .when { margin-bottom: 8px; }
+/* 大標只說「紙與墨」會像突然冒出來的詞，補一句把它接到底下四個樣本 */
+.paper .big { margin-bottom: 20px; }
+.paper-lede { margin-bottom: 36px; }
 
 .specimens { display: grid; border-top: 2px solid var(--ink); }
 

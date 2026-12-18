@@ -726,7 +726,7 @@ mm.add({ desktop: MQ.desktop, mobile: MQ.mobile, reduce: MQ.reduce }, (ctx) => {
 
 /* ---------- 6. 一天之後：逐字點亮、藝廊、天亮、下載 ---------- */
 
-// 「沒有帳號，沒有後端。」拆成一個字一個 .glyph，捲到哪裡亮到哪裡。
+// 「不需帳號，不需後端。」拆成一個字一個 .glyph，捲到哪裡亮到哪裡。
 // 那是顏色不是位移，減少動態時照樣跑。
 const glyphs = [];
 for (const span of $$('.privacy .big .line > span')) {
@@ -780,7 +780,7 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
       { scaleX: 1, ease: 'none', scrollTrigger: { trigger: li, start: 'top 90%', end: 'top 55%', scrub: true } },
     ),
   );
-  floatIn($$('.paper .when, .paper .big, .specimen, .icon-aside'));
+  floatIn($$('.paper .when, .paper .big, .paper-lede, .specimen, .icon-aside'));
 
   // 頁尾最後幾行捲不到「位置驅動」的終點，會卡在半透明；這幾個沿用參考站的作法，進畫面播一次
   const tail = $$('.download .big, .download-row, .notes li');
