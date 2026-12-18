@@ -9,6 +9,10 @@
 
 <a href="https://nutri-log-lake.vercel.app/"><strong>展示頁面 →</strong></a>
 
+<a href="docs/demo/nutrilog-intro.mp4"><img src="docs/demo/nutrilog-intro.gif" width="720" alt="NutriLog 20 秒介紹：記下早餐、拍照讓 AI 估、AI 查店家營養標示、改份數、跑步消耗加回當天額度"/></a>
+
+<sub>20 秒介紹（點圖看 1080p 影片）</sub>
+
 <!-- BADGES -->
 <img src="https://img.shields.io/github/license/rowing195/NutriLog?style=flat&logo=opensourceinitiative&logoColor=white&color=0080ff" alt="license">
 	<img src="https://img.shields.io/github/last-commit/rowing195/NutriLog?style=flat&logo=git&logoColor=white&color=0080ff" alt="last-commit">
