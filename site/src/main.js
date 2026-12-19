@@ -75,7 +75,8 @@ const UNIT_SVH = 24;
 // RATE：接手後的平均速度，用時間軸的秒算。1 是照 SCENE 的秒數播，實測一段要 3～8 秒，使用者選了 1.5 倍；
 // 鬆手當下比這個快的話照當下的速度走，不會在交棒那一下突然變慢。
 // FLING：觸控改用瀏覽器自己的捲動之後，鬆手的慣性停了多久才接手（見第 1 段）。
-const SETTLE = { RELEASE: 120, IDLE: 300, KEY: 1000, RATE: 1.5, FLING: 140 };
+// MAX_SPEED：鬆手接手的平均速度最多是 RATE 的幾倍，甩得再用力也一樣。
+const SETTLE = { RELEASE: 120, IDLE: 300, KEY: 1000, RATE: 1.5, FLING: 140, MAX_SPEED: 2 };
 const SCROLL_KEYS = new Set([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
 
 // 換畫面的方向照 app 的規則：「記一筆」開出來的由上往下蓋，報頭圖示（月曆）與底部面板由下往上。
@@ -165,12 +166,16 @@ function settleOnRest(lenis) {
     if (d < 1) return;
     // 照節奏該走多久；鬆手當下比節奏快就縮短，讓起步的速度剛好接上（handoff 的起點斜率最多 3）
     const v = Math.max(0, speedNow() * 1000 * Math.sign(target - y));
-    let duration = d / (((window.innerHeight * UNIT_SVH) / 100) * SETTLE.RATE);
+    const base = d / (((window.innerHeight * UNIT_SVH) / 100) * SETTLE.RATE);
+    let duration = base;
     let s0 = (v * duration) / d;
     if (s0 > 3) {
       duration = (3 * d) / v;
       s0 = 3;
     }
+    // 上限：平均最快是照節奏的 MAX_SPEED 倍（使用者 2026-12-19 定 2 倍）。原本沒有上限，大力一甩可以到 7 倍以上。
+    // 時間被夾住時起步斜率仍是 3，也就是從平均速度的 3 倍起步、減速停進去
+    if (duration < base / SETTLE.MAX_SPEED) duration = base / SETTLE.MAX_SPEED;
     lenis.scrollTo(target, { duration, easing: handoff(s0) });
   };
 
