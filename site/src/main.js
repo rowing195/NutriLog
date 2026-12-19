@@ -112,27 +112,47 @@ for (const img of $$('.shot > img')) {
    播完、按跳過、碰一下、捲一下、按任何鍵就淡掉；2.5 秒還沒開始播（網路慢、瀏覽器不給自動播）也不等了。
    淡掉的同時封面開始進場（第 7 段）。 */
 
+let openingActive = false;
+
 const openingDone = (() => {
   const el = $('[data-opening]');
   if (!el || document.documentElement.classList.contains('no-opening') || reduceQuery.matches) {
     el?.remove();
     return Promise.resolve();
   }
+  openingActive = true;
   return new Promise((resolve) => {
     const video = $('video', el);
     const shape = window.innerHeight > window.innerWidth ? 'tall' : 'wide';
     video.poster = `/demo/opening-${shape}-poster.webp`;
     video.src = `/demo/opening-${shape}.mp4`;
-    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const passiveEvents = ['touchstart', 'pointerdown'];
+    const cancelEvents = ['wheel', 'touchmove'];
     let done = false;
     let stall = 0;
     let hard = 0;
+    const onDismiss = (e) => {
+      // 捲一下、滑一下、按捲動鍵是要收掉開場短片，不是把底下的封面順手捲走
+      if ((e.type === 'wheel' || e.type === 'touchmove' || (e.type === 'keydown' && SCROLL_KEYS.has(e.key))) && e.cancelable) {
+        e.preventDefault();
+      }
+      finish();
+    };
+    const removeDismiss = () => {
+      passiveEvents.forEach((e) => window.removeEventListener(e, onDismiss));
+      cancelEvents.forEach((e) => window.removeEventListener(e, onDismiss));
+      window.removeEventListener('keydown', onDismiss);
+    };
     const finish = () => {
       if (done) return;
       done = true;
       clearTimeout(stall);
       clearTimeout(hard);
-      events.forEach((e) => window.removeEventListener(e, finish));
+      // 同一幀裡後續監聽器（Lenis、settleOnRest）仍會收到這一發事件；留到下一幀才放行捲動
+      requestAnimationFrame(() => {
+        openingActive = false;
+        removeDismiss();
+      });
       try {
         sessionStorage.setItem('opening-seen', '1');
       } catch {
@@ -147,7 +167,9 @@ const openingDone = (() => {
     video.addEventListener('playing', () => clearTimeout(stall), { once: true });
     video.addEventListener('ended', finish, { once: true });
     video.addEventListener('error', finish, { once: true });
-    events.forEach((e) => window.addEventListener(e, finish, { passive: true }));
+    passiveEvents.forEach((e) => window.addEventListener(e, onDismiss, { passive: true }));
+    cancelEvents.forEach((e) => window.addEventListener(e, onDismiss, { passive: false }));
+    window.addEventListener('keydown', onDismiss);
     video.play().catch(finish);
   });
 })();
@@ -161,6 +183,7 @@ const mm = gsap.matchMedia();
 let sidewaysGesture = null;
 // 這一下觸控是不是交給 Lenis 捲（settleOnRest 的 touchstart 決定）。是的話藝廊的左右滑也交給 Lenis，自己的觸控處理不動
 let lenisTouch = !TOUCH_NATIVE;
+let activeLenis = null;
 
 mm.add(MQ.motion, () => {
   // 觸控螢幕只在故事裡（有停點的那一段）開 syncTouch，每一下觸控按下時才決定（settleOnRest 的 touchstart）。
@@ -170,14 +193,16 @@ mm.add(MQ.motion, () => {
   const lenis = new Lenis({
     anchors: true,
     syncTouch: !TOUCH_NATIVE,
-    virtualScroll: (data) => sidewaysGesture?.(data),
+    virtualScroll: (data) => (openingActive ? false : sidewaysGesture?.(data)),
   });
+  activeLenis = lenis;
   const raf = (time) => lenis.raf(time * 1000);
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add(raf);
   gsap.ticker.lagSmoothing(0);
   const stopSettle = settleOnRest(lenis);
   return () => {
+    if (activeLenis === lenis) activeLenis = null;
     stopSettle();
     gsap.ticker.remove(raf);
     gsap.ticker.lagSmoothing(500, 33);
@@ -261,6 +286,7 @@ function settleOnRest(lenis) {
   let keyAt = -Infinity;
   let releasedAt = -Infinity;
   const onKey = (e) => {
+    if (openingActive) return;
     if (SCROLL_KEYS.has(e.key)) keyAt = performance.now();
   };
   const offScroll = lenis.on('scroll', () => {
@@ -1226,8 +1252,45 @@ function scrollState() {
 // 放在桌面／手機版的版面建好之後：桌面版的錨點位置要從那條時間軸換算
 story = scrollState();
 
+// 網址帶著錨點進來（例如 #download）時，stageDay／stageMobile 拉長了整天那一段的高度，
+// 瀏覽器原本捲到的位置會留在上方；版面量好後重新對齊，字型載完若使用者還沒動過再對一次。
+let hashTarget = null;
+if (location.hash) {
+  try {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (id) hashTarget = document.getElementById(id);
+  } catch {
+    // 網址片段編碼不合法就不特別捲
+  }
+}
+const jumpToHash = () => {
+  if (!hashTarget) return;
+  if (activeLenis) {
+    activeLenis.resize();
+    activeLenis.scrollTo(hashTarget, { immediate: true, force: true });
+  } else {
+    window.scrollTo(0, pageY(hashTarget));
+  }
+  ScrollTrigger.update();
+};
+let userMoved = false;
+const touchEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+const markMoved = () => {
+  userMoved = true;
+};
+if (hashTarget) {
+  jumpToHash();
+  touchEvents.forEach((e) => window.addEventListener(e, markMoved, { once: true, passive: true }));
+}
+
 // 粉圓是 Google Fonts 非同步載進來的，換字之後行高會變，量好的位置要重量一次
-document.fonts?.ready.then(() => ScrollTrigger.refresh());
+document.fonts?.ready.then(() => {
+  ScrollTrigger.refresh();
+  if (hashTarget) {
+    touchEvents.forEach((e) => window.removeEventListener(e, markMoved));
+    if (!userMoved) jumpToHash();
+  }
+});
 
 /* ---------- 9. 下載鈕：接上最新一版的 APK ----------
    版號不寫死在 HTML：網站只在 site/ 有改動時才重新部署，寫死的版號會過期。 */
