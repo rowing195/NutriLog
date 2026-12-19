@@ -726,6 +726,23 @@ mm.add({ desktop: MQ.desktop, mobile: MQ.mobile, reduce: MQ.reduce }, (ctx) => {
 
 /* ---------- 6. 一天之後：逐字點亮、藝廊、天亮、下載 ---------- */
 
+// 介紹短片：進畫面一半才開始下載並播放，離開就停。減少動態時不自動播，留給使用者自己按
+const film = $('[data-film]');
+if (film && window.matchMedia(MQ.motion).matches && 'IntersectionObserver' in window) {
+  new IntersectionObserver(
+    ([entry]) => {
+      if (entry.isIntersecting) {
+        film.preload = 'auto';
+        film.play().catch(() => {});
+      } else {
+        film.pause();
+      }
+    },
+    { threshold: 0.5 },
+  ).observe(film);
+}
+
+
 // 「不需帳號，不需後端。」拆成一個字一個 .glyph，捲到哪裡亮到哪裡。
 // 那是顏色不是位移，減少動態時照樣跑。
 const glyphs = [];
@@ -783,7 +800,7 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
   floatIn($$('.paper .when, .paper .big, .paper-lede, .specimen, .icon-aside'));
 
   // 頁尾最後幾行捲不到「位置驅動」的終點，會卡在半透明；這幾個沿用參考站的作法，進畫面播一次
-  const tail = $$('.download .big, .download-row, .notes li');
+  const tail = $$('.film-title, .film-frame, .download .big, .download-row, .notes li');
   gsap.set(tail, { autoAlpha: 0, y: rise });
   ScrollTrigger.batch(tail, {
     start: 'top 95%',

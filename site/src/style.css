@@ -722,6 +722,22 @@ a.stamp:hover { background: var(--ink2); }
 
 /* ---------- 下載 ---------- */
 
+/* ---------- 介紹短片（docs/demo/render.py 產生） ---------- */
+
+.film { padding: 12svh 0 0; }
+.film-title { margin: 0 0 16px; }
+.film-frame { margin: 0; }
+.film-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--bg);
+}
+.film-caption { margin-top: 14px; font-size: 15px; line-height: 1.7; color: var(--ink2); }
+
 .download { padding: 14svh 0 16svh; }
 .download .wrap { border-top: 2px solid var(--ink); padding-top: 48px; }
 .download .big { margin-bottom: 32px; }
