@@ -817,6 +817,8 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
   // 橫向藝廊：往下捲換算成往左推。橫推是位移，減少動態時不做（CSS 已經改成一般的往下排）
   if (!reduce) {
     const track = $('.gallery-track');
+    const endHint = $('.g-end');
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
     const travel = () => Math.max(1, track.scrollWidth - window.innerWidth);
     const st = gsap.to(track, {
       x: () => -Math.max(0, track.scrollWidth - window.innerWidth),
@@ -825,8 +827,11 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
         trigger: '.gallery',
         start: 'top top',
         end: 'bottom bottom',
-        scrub: 0.35,
+        // 觸控時直接跟著手指（true），不再加 0.35 秒的追趕：那段追趕會讓畫面落後手指、看起來像掉幀。
+        // 滾輪本來就一格一格，Lenis 已經抹平一次，保留一點追趕讓桌面版比較柔
+        scrub: coarse ? true : 0.35,
         invalidateOnRefresh: true,
+        onUpdate: (self) => endHint?.classList.toggle('is-shown', self.progress > 0.92),
       },
     }).scrollTrigger;
 
@@ -841,7 +846,7 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
 
     // 觸控螢幕上提示也講左右滑
     const hint = $('.g-hint');
-    if (hint && window.matchMedia('(pointer: coarse)').matches) hint.textContent = '往下捲，或往左滑 →';
+    if (hint && coarse) hint.textContent = '往下捲，或往左滑 →';
   }
   return () => {
     sidewaysGesture = null;

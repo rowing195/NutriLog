@@ -655,6 +655,18 @@ a.stamp:hover { background: var(--ink2); }
 .g-head { flex: 0 0 auto; width: min(78vw, 340px); align-self: center; }
 .g-head h2 { margin: 0 0 20px; font-size: clamp(30px, 4vw, 52px); line-height: 1.32; letter-spacing: 0.03em; }
 .g-hint { margin: 0; }
+/* 推到最右邊時才出現：這一排看完了，提醒接著往下（main.js 依藝廊的捲動進度切換 .is-shown） */
+.g-end {
+  position: absolute;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  margin: 0;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+  pointer-events: none;
+}
+.g-end.is-shown { opacity: 1; transform: translate(-50%, 0); }
 
 .g-item { flex: 0 0 auto; width: calc(var(--gsw) + 24px); margin: 0; }
 .g-item .phone { --sw: var(--gsw); }
@@ -759,4 +771,5 @@ a.stamp:hover { background: var(--ink2); }
   .gallery-sticky { position: static; height: auto; padding-top: 0; overflow: visible; }
   .gallery-track { flex-wrap: wrap; row-gap: 48px; max-width: 1160px; margin: 0 auto; padding: 0 var(--gutter); }
   .g-head { width: 100%; }
+  .g-end { display: none; }
 }
