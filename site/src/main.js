@@ -20,6 +20,10 @@ const MQ = {
   reduce: '(prefers-reduced-motion: reduce)',
 };
 const reduceQuery = window.matchMedia(MQ.reduce);
+// 觸控螢幕。手機上的捲動交還給瀏覽器（見第 1 段），藝廊的左右滑也就得自己接（見第 6 段）。
+// 網址加 ?scroll=lenis 可以切回舊的做法（觸控也交給 Lenis），在同一支手機上比較用
+const TOUCH_UI = window.matchMedia('(pointer: coarse)').matches;
+const TOUCH_NATIVE = TOUCH_UI && new URLSearchParams(location.search).get('scroll') !== 'lenis';
 
 // 深色那一套是 Theme.kt 的 Paper.Dark*。淺色那一套不在這裡另抄一份，直接讀 style.css 的 :root ——
 // 改色票本來就要改 Theme.kt、values*/colors.xml、style.css 三處，這裡只多一張深色表。
@@ -70,7 +74,8 @@ const UNIT_SVH = 24;
 // KEY：按下捲動鍵之後多久以內的原生捲動算是鍵盤捲的（拉捲軸、回到頂端不接手，見 settleOnRest）。
 // RATE：接手後的平均速度，用時間軸的秒算。1 是照 SCENE 的秒數播，實測一段要 3～8 秒，使用者選了 1.5 倍；
 // 鬆手當下比這個快的話照當下的速度走，不會在交棒那一下突然變慢。
-const SETTLE = { RELEASE: 120, IDLE: 300, KEY: 1000, RATE: 1.5 };
+// FLING：觸控改用瀏覽器自己的捲動之後，鬆手的慣性停了多久才接手（見第 1 段）。
+const SETTLE = { RELEASE: 120, IDLE: 300, KEY: 1000, RATE: 1.5, FLING: 140 };
 const SCROLL_KEYS = new Set([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
 
 // 換畫面的方向照 app 的規則：「記一筆」開出來的由上往下蓋，報頭圖示（月曆）與底部面板由下往上。
@@ -110,8 +115,15 @@ const mm = gsap.matchMedia();
 let sidewaysGesture = null;
 
 mm.add(MQ.motion, () => {
-  // syncTouch：觸控也交給 Lenis。原生的慣性滑動沒辦法中途改目的地，鬆手接手（settleOnRest）在手機上就接不起來
-  const lenis = new Lenis({ anchors: true, syncTouch: true, virtualScroll: (data) => sidewaysGesture?.(data) });
+  // 觸控螢幕不開 syncTouch：交給 Lenis 的話，每一幀的捲動都要等主執行緒用 JS 寫回去，
+  // 120Hz 的手機上就是不夠滑（2026-12-19 在 S24 Ultra 上實測）。瀏覽器自己的捲動在合成執行緒上跑，
+  // 主執行緒忙的時候畫面照樣跟手。代價是鬆手的慣性沒辦法中途改目的地，settleOnRest 改成等慣性停了再接手。
+  // 滾輪照舊交給 Lenis 抹平。
+  const lenis = new Lenis({
+    anchors: true,
+    syncTouch: !TOUCH_NATIVE,
+    virtualScroll: (data) => sidewaysGesture?.(data),
+  });
   const raf = (time) => lenis.raf(time * 1000);
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add(raf);
@@ -167,6 +179,7 @@ function settleOnRest(lenis) {
   };
 
   let keyAt = -Infinity;
+  let releasedAt = -Infinity;
   const onKey = (e) => {
     if (SCROLL_KEYS.has(e.key)) keyAt = performance.now();
   };
@@ -180,6 +193,10 @@ function settleOnRest(lenis) {
     if (lenis.isScrolling === 'native' && now - keyAt < SETTLE.KEY) {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(settle, SETTLE.IDLE);
+    } else if (TOUCH_NATIVE && lenis.isScrolling === 'native' && !lenis.isTouching && now - releasedAt < 4000) {
+      // 手指放開之後瀏覽器還在滑慣性：每動一下就把計時重設，停了 FLING 毫秒才接手
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(settle, SETTLE.FLING);
     }
   });
   // Lenis 自己在捲的時候不理原生捲動，每一幀照樣把它的位置寫回去：鬆手後自動捲的那幾秒裡，拉捲軸、
@@ -198,7 +215,13 @@ function settleOnRest(lenis) {
     clearTimeout(idleTimer);
     if (deltaY) dir = Math.sign(deltaY);
     // 這個事件是在 Lenis 處理它之前發的；手指離開時慣性要等 Lenis 算完，排到微任務才讀得到它要停在哪
-    if (event.type === 'touchend') queueMicrotask(settle);
+    if (event.type === 'touchend') {
+      if (TOUCH_NATIVE) {
+        // 瀏覽器的慣性沒辦法中途改目的地，等它停了再接手；放開時沒有慣性的話，FLING 毫秒後就接手
+        releasedAt = performance.now();
+        idleTimer = setTimeout(settle, SETTLE.FLING);
+      } else queueMicrotask(settle);
+    }
     else if (event.type === 'wheel') releaseTimer = setTimeout(settle, SETTLE.RELEASE);
   });
   return () => {
@@ -815,10 +838,11 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
   });
 
   // 橫向藝廊：往下捲換算成往左推。橫推是位移，減少動態時不做（CSS 已經改成一般的往下排）
+  let offTouch = () => {};
   if (!reduce) {
     const track = $('.gallery-track');
     const endHint = $('.g-end');
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const coarse = TOUCH_UI;
     const travel = () => Math.max(1, track.scrollWidth - window.innerWidth);
     const st = gsap.to(track, {
       x: () => -Math.max(0, track.scrollWidth - window.innerWidth),
@@ -831,18 +855,81 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
         // 滾輪本來就一格一格，Lenis 已經抹平一次，保留一點追趕讓桌面版比較柔
         scrub: coarse ? true : 0.35,
         invalidateOnRefresh: true,
-        onUpdate: (self) => endHint?.classList.toggle('is-shown', self.progress > 0.92),
+        onUpdate: (self) => endHint?.classList.toggle('is-shown', self.progress > 0.9),
       },
     }).scrollTrigger;
 
     // 畫面明明是橫著走，手機上只能上下滑很反直覺：釘住的這一段，左右滑也能推。
     // 手指往左推一段，畫面就往左走同樣的距離（乘上捲動距離和橫移距離的比例），往右推就倒回去。
     // 只在比較偏左右的那一下才換算，斜著滑照舊算上下；滑到頭或尾就解除釘住，接著正常捲頁面。
+    const ratio = () => (st.end - st.start) / travel();
+    // 滾輪與觸控板（以及 ?scroll=lenis 時的觸控）：經過 Lenis，在它讀 delta 之前換掉
     sidewaysGesture = (data) => {
       if (!st.isActive || Math.abs(data.deltaX) <= Math.abs(data.deltaY)) return;
-      data.deltaY = data.deltaX * ((st.end - st.start) / travel());
+      data.deltaY = data.deltaX * ratio();
       data.deltaX = 0;
     };
+
+    // 手機：捲動是瀏覽器自己的，Lenis 不碰觸控，左右滑只好自己接。touch-action: pan-y 讓上下滑照舊
+    // 交給瀏覽器（合成執行緒、最滑），左右滑則不會被瀏覽器拿去用，事件會送到這裡。
+    // 第一段移動 8px 決定這一下是上下還是左右，之後整下手勢都照那個方向算，斜著滑不會兩邊搶。
+    if (TOUCH_NATIVE) {
+      const sticky = $('.gallery-sticky');
+      const pinned = () => window.scrollY >= st.start - 1 && window.scrollY <= st.end + 1;
+      let x0 = 0, y0 = 0, lastX = 0, lastT = 0, axis = null, vx = 0, glide = 0;
+      const onStart = (e) => {
+        cancelAnimationFrame(glide);
+        const t = e.touches[0];
+        x0 = lastX = t.clientX;
+        y0 = t.clientY;
+        lastT = e.timeStamp;
+        axis = null;
+        vx = 0;
+      };
+      const onMove = (e) => {
+        const t = e.touches[0];
+        if (!axis) {
+          if (Math.hypot(t.clientX - x0, t.clientY - y0) < 8) return;
+          axis = Math.abs(t.clientX - x0) > Math.abs(t.clientY - y0) ? 'x' : 'y';
+          lastX = t.clientX;
+          lastT = e.timeStamp;
+          return;
+        }
+        if (axis !== 'x' || !pinned()) return;
+        const dx = lastX - t.clientX; // 手指往左是正的：畫面往左走、頁面往下
+        const dt = Math.max(1, e.timeStamp - lastT);
+        vx = 0.7 * (dx / dt) + 0.3 * vx;
+        lastX = t.clientX;
+        lastT = e.timeStamp;
+        window.scrollTo(0, window.scrollY + dx * ratio());
+      };
+      const onEnd = () => {
+        if (axis !== 'x' || Math.abs(vx) < 0.05) return;
+        // 放開後照放開時的速度滑一段、指數減速，跟瀏覽器的慣性差不多長
+        let v = vx * ratio();
+        let prev = performance.now();
+        const step = (now) => {
+          const dt = Math.min(32, now - prev);
+          prev = now;
+          v *= Math.pow(0.996, dt);
+          if (Math.abs(v) < 0.02 || !pinned()) return;
+          window.scrollTo(0, window.scrollY + v * dt);
+          glide = requestAnimationFrame(step);
+        };
+        glide = requestAnimationFrame(step);
+      };
+      sticky.style.touchAction = 'pan-y';
+      sticky.addEventListener('touchstart', onStart, { passive: true });
+      sticky.addEventListener('touchmove', onMove, { passive: true });
+      sticky.addEventListener('touchend', onEnd, { passive: true });
+      offTouch = () => {
+        cancelAnimationFrame(glide);
+        sticky.style.touchAction = '';
+        sticky.removeEventListener('touchstart', onStart);
+        sticky.removeEventListener('touchmove', onMove);
+        sticky.removeEventListener('touchend', onEnd);
+      };
+    }
 
     // 觸控螢幕上提示也講左右滑
     const hint = $('.g-hint');
@@ -850,6 +937,7 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
   }
   return () => {
     sidewaysGesture = null;
+    offTouch();
   };
 });
 

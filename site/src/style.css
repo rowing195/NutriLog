@@ -655,18 +655,31 @@ a.stamp:hover { background: var(--ink2); }
 .g-head { flex: 0 0 auto; width: min(78vw, 340px); align-self: center; }
 .g-head h2 { margin: 0 0 20px; font-size: clamp(30px, 4vw, 52px); line-height: 1.32; letter-spacing: 0.03em; }
 .g-hint { margin: 0; }
-/* 推到最右邊時才出現：這一排看完了，提醒接著往下（main.js 依藝廊的捲動進度切換 .is-shown） */
+/* 一排的最後一格：圓圈裡一支往下的箭頭。推到這裡（main.js 依捲動進度加 .is-shown）箭頭才開始往下點，
+   提醒這一排看完了、接著往下捲。用 transform 動，不碰版面 */
 .g-end {
-  position: absolute;
-  left: 50%;
-  bottom: max(24px, env(safe-area-inset-bottom));
-  margin: 0;
-  transform: translate(-50%, 8px);
-  opacity: 0;
-  transition: opacity 0.3s, transform 0.3s;
-  pointer-events: none;
+  flex: 0 0 auto;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 160px;
 }
-.g-end.is-shown { opacity: 1; transform: translate(-50%, 0); }
+.g-end-ring {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.g-end-text { color: var(--ink2); }
+.g-end.is-shown .g-end-arrow { animation: g-end-nudge 1.6s ease-in-out infinite; }
+@keyframes g-end-nudge {
+  0%, 100% { transform: translateY(-3px); }
+  50% { transform: translateY(5px); }
+}
 
 .g-item { flex: 0 0 auto; width: calc(var(--gsw) + 24px); margin: 0; }
 .g-item .phone { --sw: var(--gsw); }
