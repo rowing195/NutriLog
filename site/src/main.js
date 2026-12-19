@@ -105,9 +105,13 @@ for (const img of $$('.shot > img')) {
 
 const mm = gsap.matchMedia();
 
+// 橫向藝廊釘住時，把左右滑換算成往下捲（第 6 段的藝廊掛上來）。Lenis 先呼叫 virtualScroll 才讀 delta，
+// 所以在這裡改 data 就等於換掉這一下手勢。沒釘住的時候是 null，左右滑照舊不理。
+let sidewaysGesture = null;
+
 mm.add(MQ.motion, () => {
   // syncTouch：觸控也交給 Lenis。原生的慣性滑動沒辦法中途改目的地，鬆手接手（settleOnRest）在手機上就接不起來
-  const lenis = new Lenis({ anchors: true, syncTouch: true });
+  const lenis = new Lenis({ anchors: true, syncTouch: true, virtualScroll: (data) => sidewaysGesture?.(data) });
   const raf = (time) => lenis.raf(time * 1000);
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add(raf);
@@ -813,7 +817,8 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
   // 橫向藝廊：往下捲換算成往左推。橫推是位移，減少動態時不做（CSS 已經改成一般的往下排）
   if (!reduce) {
     const track = $('.gallery-track');
-    gsap.to(track, {
+    const travel = () => Math.max(1, track.scrollWidth - window.innerWidth);
+    const st = gsap.to(track, {
       x: () => -Math.max(0, track.scrollWidth - window.innerWidth),
       ease: 'none',
       scrollTrigger: {
@@ -823,8 +828,24 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
         scrub: 0.35,
         invalidateOnRefresh: true,
       },
-    });
+    }).scrollTrigger;
+
+    // 畫面明明是橫著走，手機上只能上下滑很反直覺：釘住的這一段，左右滑也能推。
+    // 手指往左推一段，畫面就往左走同樣的距離（乘上捲動距離和橫移距離的比例），往右推就倒回去。
+    // 只在比較偏左右的那一下才換算，斜著滑照舊算上下；滑到頭或尾就解除釘住，接著正常捲頁面。
+    sidewaysGesture = (data) => {
+      if (!st.isActive || Math.abs(data.deltaX) <= Math.abs(data.deltaY)) return;
+      data.deltaY = data.deltaX * ((st.end - st.start) / travel());
+      data.deltaX = 0;
+    };
+
+    // 觸控螢幕上提示也講左右滑
+    const hint = $('.g-hint');
+    if (hint && window.matchMedia('(pointer: coarse)').matches) hint.textContent = '往下捲，或往左滑 →';
   }
+  return () => {
+    sidewaysGesture = null;
+  };
 });
 
 /* ---------- 7. 封面進場（載入時跑一次，不綁捲動） ----------
