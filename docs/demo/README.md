@@ -25,3 +25,18 @@ ffmpeg -i docs/demo/nutrilog-intro.mp4 -vf "fps=15,scale=960:-1:flags=lanczos,sp
 ```
 
 字幕、時間點、要框哪一格都在 `render.py` 開頭的 `CAPTIONS`、`HIGHLIGHTS`、`CHIPS`。
+
+## 開場短片
+
+`site/public/demo/opening-wide.mp4`（1920×1080）與 `opening-tall.mp4`（1080×1920）：5.2 秒、60 fps、無聲，
+展示頁一打開時蓋在整頁上面播一次，播完淡掉露出封面（直的螢幕播直的版本）。鏡頭往前推，穿過那一天的
+熱量數字，焦點落在一支斜著的手機上，手機轉正、退遠，最後停在紙色的底上。
+
+```bash
+python docs/demo/render_opening.py --repo . --size 1920x1080 --out site/public/demo/opening-wide.mp4
+python docs/demo/render_opening.py --repo . --size 1080x1920 --out site/public/demo/opening-tall.mp4
+ffmpeg -i site/public/demo/opening-wide.mp4 -frames:v 1 -c:v libwebp -q:v 75 site/public/demo/opening-wide-poster.webp
+ffmpeg -i site/public/demo/opening-tall.mp4 -frames:v 1 -c:v libwebp -q:v 75 site/public/demo/opening-tall-poster.webp
+```
+
+同一個分頁看過一次就不再播（sessionStorage）；減少動態、網址帶錨點時也不播。

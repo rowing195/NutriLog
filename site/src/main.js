@@ -107,6 +107,51 @@ for (const img of $$('.shot > img')) {
   else img.addEventListener('error', missing, { once: true });
 }
 
+/* ---------- 0. 開場短片 ----------
+   蓋在整頁上面播一次（index.html 的 head 已經決定這一次要不要播）。直的螢幕播直的版本。
+   播完、按跳過、碰一下、捲一下、按任何鍵就淡掉；2.5 秒還沒開始播（網路慢、瀏覽器不給自動播）也不等了。
+   淡掉的同時封面開始進場（第 7 段）。 */
+
+const openingDone = (() => {
+  const el = $('[data-opening]');
+  if (!el || document.documentElement.classList.contains('no-opening') || reduceQuery.matches) {
+    el?.remove();
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const video = $('video', el);
+    const shape = window.innerHeight > window.innerWidth ? 'tall' : 'wide';
+    video.poster = `/demo/opening-${shape}-poster.webp`;
+    video.src = `/demo/opening-${shape}.mp4`;
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    let done = false;
+    let stall = 0;
+    let hard = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(stall);
+      clearTimeout(hard);
+      events.forEach((e) => window.removeEventListener(e, finish));
+      try {
+        sessionStorage.setItem('opening-seen', '1');
+      } catch {
+        // 無痕模式之類存不了也沒關係，頂多下次再播一次
+      }
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 600);
+      resolve();
+    };
+    stall = setTimeout(finish, 2500);
+    hard = setTimeout(finish, 8000);
+    video.addEventListener('playing', () => clearTimeout(stall), { once: true });
+    video.addEventListener('ended', finish, { once: true });
+    video.addEventListener('error', finish, { once: true });
+    events.forEach((e) => window.addEventListener(e, finish, { passive: true }));
+    video.play().catch(finish);
+  });
+})();
+
 /* ---------- 1. Lenis ---------- */
 
 const mm = gsap.matchMedia();
@@ -993,8 +1038,10 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
    手機只淡入、不位移：字正在升起的時候，旁邊不該有東西在動。 */
 
 if (!reduceQuery.matches) {
-  gsap
-    .timeline({ defaults: { ease: 'power3.out' } })
+  // 開場短片淡掉之後才進場（沒有播短片的話馬上進場）。from 會先把起始狀態套上去，暫停時也一樣
+  const intro = gsap.timeline({ defaults: { ease: 'power3.out' }, paused: true });
+  openingDone.then(() => intro.play());
+  intro
     .from('.title .ch', { yPercent: 110, duration: 1, stagger: 0.09 }, 0)
     .from('.hero-rule', { scaleX: 0, duration: 0.9, ease: 'power2.inOut' }, 0.35)
     .from(['.hero .lede', '.hero .cta'], { opacity: 0, y: 18, duration: 0.8, stagger: 0.12 }, 0.6)

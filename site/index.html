@@ -18,8 +18,26 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+  <!-- 開場短片：要在第一次畫面出來之前決定播不播，不然封面會先閃一下。這一輪看過、減少動態、
+       網址帶著錨點（從別處連到某一段）就不播。main.js 沒載入的話，9 秒後也會自己拿掉 -->
+  <script>
+    try {
+      if (sessionStorage.getItem('opening-seen') || location.hash || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('no-opening');
+      }
+    } catch (e) {}
+    setTimeout(function () {
+      var o = document.querySelector('[data-opening]');
+      if (o) o.remove();
+    }, 9000);
+  </script>
+  <noscript><style>.opening { display: none; }</style></noscript>
 </head>
 <body>
+  <div class="opening" data-opening aria-hidden="true">
+    <video class="opening-film" muted playsinline preload="none" disablepictureinpicture></video>
+    <button class="opening-skip label" type="button" tabindex="-1">跳過</button>
+  </div>
   <header class="masthead">
     <div class="masthead-inner">
       <a class="brand" href="#top">肥胖日記</a>

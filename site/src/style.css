@@ -68,6 +68,34 @@ img { display: block; max-width: 100%; height: auto; }
 
 /* ---------- 報頭 ---------- */
 
+/* ---------- 開場短片（docs/demo/render_opening.py 產生） ----------
+   蓋在整頁上面播一次，播完淡掉露出封面。最後一格就是紙色，淡掉時看不出接縫 */
+
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  transition: opacity 0.5s ease;
+}
+.opening-film { display: block; width: 100%; height: 100%; object-fit: cover; }
+.opening.is-leaving { opacity: 0; pointer-events: none; }
+.opening-skip {
+  position: absolute;
+  right: var(--gutter);
+  bottom: max(24px, env(safe-area-inset-bottom));
+  padding: 6px 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.no-opening .opening { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .opening { display: none; }
+}
+
 .masthead {
   position: fixed;
   inset: 0 0 auto;
