@@ -113,12 +113,14 @@ const mm = gsap.matchMedia();
 // 橫向藝廊釘住時，把左右滑換算成往下捲（第 6 段的藝廊掛上來）。Lenis 先呼叫 virtualScroll 才讀 delta，
 // 所以在這裡改 data 就等於換掉這一下手勢。沒釘住的時候是 null，左右滑照舊不理。
 let sidewaysGesture = null;
+// 這一下觸控是不是交給 Lenis 捲（settleOnRest 的 touchstart 決定）。是的話藝廊的左右滑也交給 Lenis，自己的觸控處理不動
+let lenisTouch = !TOUCH_NATIVE;
 
 mm.add(MQ.motion, () => {
-  // 觸控螢幕不開 syncTouch：交給 Lenis 的話，每一幀的捲動都要等主執行緒用 JS 寫回去，
-  // 120Hz 的手機上就是不夠滑（2026-12-19 在 S24 Ultra 上實測）。瀏覽器自己的捲動在合成執行緒上跑，
-  // 主執行緒忙的時候畫面照樣跟手。代價是鬆手的慣性沒辦法中途改目的地，settleOnRest 改成等慣性停了再接手。
-  // 滾輪照舊交給 Lenis 抹平。
+  // 觸控螢幕只在故事裡（有停點的那一段）開 syncTouch，每一下觸控按下時才決定（settleOnRest 的 touchstart）。
+  // 交給 Lenis 的話，每一幀的捲動都要等主執行緒用 JS 寫回去，120Hz 的手機上不夠滑；瀏覽器自己的捲動在
+  // 合成執行緒上跑最滑，但它的慣性用程式停不下來，故事裡就會一次滑過兩三段（2026-12-19 在 S24 Ultra 上實測）。
+  // 所以：故事裡 Lenis（攔得住慣性、一次只推一段），故事以外瀏覽器。滾輪照舊交給 Lenis 抹平。
   const lenis = new Lenis({
     anchors: true,
     syncTouch: !TOUCH_NATIVE,
@@ -172,41 +174,28 @@ function settleOnRest(lenis) {
     lenis.scrollTo(target, { duration, easing: handoff(s0) });
   };
 
-  // 觸控鬆手時最多只推進到這裡：放開的位置往甩的方向的下一個停點（settleOnRelease 設定）
-  let cap = null;
-  const capped = (target) => {
-    if (cap === null || target === null) return target;
-    return cap.dir > 0 ? Math.min(target, cap.y) : Math.max(target, cap.y);
-  };
-
   const settle = () => {
     if (lenis.isTouching) return;
     const rests = layout.rests?.();
     if (!rests?.length) return;
     const y = lenis.animatedScroll;
     const dest = lenis.targetScroll;
-    let target = restTarget(rests, dest, Math.sign(dest - y) || dir);
-    // 瀏覽器的慣性沒被接走、自己滑過了頭（iOS 會這樣）：停點最多算到 cap，多的那段倒回來
-    if (TOUCH_NATIVE && cap !== null) {
-      const over = cap.dir > 0 ? y > cap.y + 2 : y < cap.y - 2;
-      target = over ? cap.y : capped(target);
-      cap = null;
-    }
+    const target = restTarget(rests, dest, Math.sign(dest - y) || dir);
     if (target === null) return;
     glideTo(target, y);
   };
 
-  // 手機（瀏覽器自己的捲動）鬆手那一刻：有在甩的話，馬上接手滑到下一個停點，跟舊的做法一樣從當下的速度接著走。
-  // 慣性本身沒辦法改目的地，但 Chrome 上程式一捲就會把它停掉；停不掉的話（onNativeScroll 會把 Lenis 讓開），
-  // 就等慣性停了再由 settle 收尾。一次甩動最多推進一段：目標是放開的位置往甩的方向的下一個停點，
-  // 不是慣性原本會滑到的地方（那常常會越過一整段，2026-12-19 在 S24 Ultra 上實測）。
+  // 觸控在故事裡鬆手：有在甩的話，從放開的位置往甩的方向只走到下一個停點（不是慣性原本會滑到的地方，
+  // 那常常越過兩三段），從當下的速度接著走、照毫秒減速停進去，跟螢幕更新率無關。
+  // 這只在 Lenis 接管觸控的時候可靠：瀏覽器自己的慣性用程式停不下來（2026-12-19 在 S24 Ultra 上，
+  // Chrome 的慣性照樣滑完，接手的動畫被擠掉，最後還倒退一段），所以故事裡一律由 Lenis 接觸控（見 touchstart）。
   const settleOnRelease = () => {
     const rests = layout.rests?.();
     if (!rests?.length) return false;
     const v = speedNow(); // px/ms
     if (Math.abs(v) < 0.15) return false; // 沒在甩：手指停住才放開
     const d0 = Math.sign(v);
-    const y = window.scrollY;
+    const y = lenis.animatedScroll;
     let target = restTarget(rests, y, d0);
     if (target === null) {
       // 放開時整幕都在：甩一下就是要去下一幕
@@ -215,7 +204,6 @@ function settleOnRest(lenis) {
       if (!n) return false; // 故事以外，或已經是頭尾
       target = d0 > 0 ? n[0] : n[1];
     }
-    cap = { y: target, dir: d0 };
     glideTo(target, y);
     return true;
   };
@@ -257,16 +245,25 @@ function settleOnRest(lenis) {
     clearTimeout(idleTimer);
     if (deltaY) dir = Math.sign(deltaY);
     // 這個事件是在 Lenis 處理它之前發的；手指離開時慣性要等 Lenis 算完，排到微任務才讀得到它要停在哪
-    if (event.type === 'touchstart' && TOUCH_NATIVE) cap = null;
+    // 每一下觸控按下時決定這一整下誰來捲：故事裡（有停點的地方）交給 Lenis，才攔得住慣性、一次只推一段；
+    // 故事以外交給瀏覽器，最滑。這個事件比 Lenis 處理 touchstart 早發，第一個 touchmove 才決定要不要 preventDefault，
+    // 所以在這裡改 options.syncTouch 來得及，手勢中途不會換手
+    if (event.type === 'touchstart' && TOUCH_NATIVE) {
+      const rests = layout.rests?.();
+      lenis.options.syncTouch = !!rests?.length && window.scrollY <= rests[rests.length - 1][1] + 2;
+      lenisTouch = lenis.options.syncTouch;
+    }
     if (event.type === 'touchend') {
-      if (TOUCH_NATIVE) {
-        releasedAt = performance.now();
-        // 有在甩就馬上接手；沒在甩的話，FLING 毫秒後照一般的規則收尾。
-        // 排到微任務：這個事件在 Lenis 處理 touchend 之前發，Lenis 處理完會把動畫停掉（它當成原生捲動）
+      if (lenis.options.syncTouch) {
+        // 微任務：這個事件在 Lenis 處理 touchend 之前發，要等它把慣性算完再接手
         queueMicrotask(() => {
-          if (!settleOnRelease()) idleTimer = setTimeout(settle, SETTLE.FLING);
+          if (!settleOnRelease()) settle();
         });
-      } else queueMicrotask(settle);
+      } else {
+        // 瀏覽器自己的捲動（故事以外）：等慣性停了 FLING 毫秒再照一般的規則收尾
+        releasedAt = performance.now();
+        idleTimer = setTimeout(settle, SETTLE.FLING);
+      }
     }
     else if (event.type === 'wheel') releaseTimer = setTimeout(settle, SETTLE.RELEASE);
   });
@@ -941,7 +938,7 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
           lastT = e.timeStamp;
           return;
         }
-        if (axis !== 'x' || !pinned()) return;
+        if (axis !== 'x' || lenisTouch || !pinned()) return;
         const dx = lastX - t.clientX; // 手指往左是正的：畫面往左走、頁面往下
         const dt = Math.max(1, e.timeStamp - lastT);
         vx = 0.7 * (dx / dt) + 0.3 * vx;
@@ -950,7 +947,7 @@ mm.add({ motion: MQ.motion, reduce: MQ.reduce }, (ctx) => {
         window.scrollTo(0, window.scrollY + dx * ratio());
       };
       const onEnd = () => {
-        if (axis !== 'x' || Math.abs(vx) < 0.05) return;
+        if (axis !== 'x' || lenisTouch || Math.abs(vx) < 0.05) return;
         // 放開後照放開時的速度滑一段、指數減速，跟瀏覽器的慣性差不多長
         let v = vx * ratio();
         let prev = performance.now();
