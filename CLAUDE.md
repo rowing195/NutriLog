@@ -1847,6 +1847,10 @@ adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c 
 `site/` 是介紹這個 app 的單頁網站（Vite ＋ 原生 JS ＋ GSAP ＋ Lenis），自己是一個 npm 專案，
 跟 gradle 無關。部署在 **Vercel**，Root Directory 設 `site`；`site/vercel.json` 的 `ignoreCommand`
 讓沒動到 `site/` 的 commit 不觸發部署（`release.yml` 只吃 `v*` tag，兩者互不影響）。
+比的是**上一次成功部署的 commit**（Vercel 給的 `VERCEL_GIT_PREVIOUS_SHA`），不是 `HEAD^`：
+原本比 `HEAD^`，先 fast-forward 一條改了 `site/` 的分支、再合併一條沒改 `site/` 的分支時，
+最後那個合併 commit 跟第一個父節點比沒差，正式站就整次被跳過（2026-12-19 踩過）。
+那個 commit 不在 Vercel 的淺層 clone 裡時 `git diff` 會出錯、照樣建置，寧可多建一次。
 動畫怎麼排、為什麼這樣排，寫在 `site/src/main.js` 各段的註解裡。
 
 - **公開頁面上只放「肥貓」這款圖示**（favicon 也是）。牢大（本人照片＋康師傅商標）、
